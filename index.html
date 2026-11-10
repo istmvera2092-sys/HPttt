@@ -227,16 +227,29 @@
       justify-content:space-between;
       flex-wrap:wrap;
       gap:4px 12px;
-      margin-bottom:10px;
+      cursor:pointer;
+      list-style:none;
     }
-    .level-heading h2{
-      margin:0;
+    .level-heading::-webkit-details-marker{display:none;}
+    .level-heading strong{
       font-family:"Cinzel", serif;
       font-size:14px;
       letter-spacing:.4px;
     }
-    .level-heading p{
-      margin:0;
+    .level-heading::after{
+      content:"Choose ▾";
+      color:#ffda77;
+      font-size:13px;
+    }
+    .level-picker[open] .level-heading::after{content:"Close ▴";}
+    .level-current{
+      flex:1;
+      text-align:center;
+      font-size:14px;
+      color:var(--text);
+    }
+    .level-help{
+      margin:10px 0;
       color:var(--muted);
       font-size:13px;
     }
@@ -456,19 +469,25 @@ html, body{ position: relative; }
       </div>
     </header>
 
-    <section class="level-picker" aria-labelledby="level-heading">
-      <div class="level-heading">
-        <h2 id="level-heading">Choose time levels</h2>
-        <p>Choose one or mix several. Changing levels starts a new game.</p>
-      </div>
+    <details class="level-picker">
+      <summary class="level-heading"><strong>Time levels</strong><span class="level-current" id="levelSummary">All times</span></summary>
+      <p class="level-help">Choose one or mix several. Changing levels starts a new game.</p>
       <div class="level-options" role="group" aria-label="Time levels">
-        <button class="level-option" type="button" data-level="half" aria-pressed="false">Half past<small>:30 · half past the hour</small></button>
-        <button class="level-option" type="button" data-level="quarter-past" aria-pressed="false">Quarter past<small>:15 · quarter past the hour</small></button>
-        <button class="level-option" type="button" data-level="quarter-to" aria-pressed="false">Quarter to<small>:45 · quarter to the next hour</small></button>
         <button class="level-option" type="button" data-level="oclock" aria-pressed="false">O’clock<small>:00 · on the hour</small></button>
+        <button class="level-option" type="button" data-level="five-past" aria-pressed="false">Five past<small>:05 · past the hour</small></button>
+        <button class="level-option" type="button" data-level="ten-past" aria-pressed="false">Ten past<small>:10 · past the hour</small></button>
+        <button class="level-option" type="button" data-level="quarter-past" aria-pressed="false">Quarter past<small>:15 · past the hour</small></button>
+        <button class="level-option" type="button" data-level="twenty-past" aria-pressed="false">Twenty past<small>:20 · past the hour</small></button>
+        <button class="level-option" type="button" data-level="twenty-five-past" aria-pressed="false">Twenty-five past<small>:25 · past the hour</small></button>
+        <button class="level-option" type="button" data-level="half" aria-pressed="false">Half past<small>:30 · half past the hour</small></button>
+        <button class="level-option" type="button" data-level="twenty-five-to" aria-pressed="false">Twenty-five to<small>:35 · to the next hour</small></button>
+        <button class="level-option" type="button" data-level="twenty-to" aria-pressed="false">Twenty to<small>:40 · to the next hour</small></button>
+        <button class="level-option" type="button" data-level="quarter-to" aria-pressed="false">Quarter to<small>:45 · quarter to the next hour</small></button>
+        <button class="level-option" type="button" data-level="ten-to" aria-pressed="false">Ten to<small>:50 · to the next hour</small></button>
+        <button class="level-option" type="button" data-level="five-to" aria-pressed="false">Five to<small>:55 · to the next hour</small></button>
         <button class="level-option" type="button" data-level="all" aria-pressed="true">All times<small>Original five-minute mix</small></button>
       </div>
-    </section>
+    </details>
 
     <main>
       <section class="boardCard">
@@ -484,14 +503,24 @@ html, body{ position: relative; }
 
     const newRoundBtn = document.getElementById('newRoundBtn');
     const resetBtn = document.getElementById('resetBtn');
+    const levelSummary = document.getElementById('levelSummary');
     const levelButtons = [...document.querySelectorAll('[data-level]')];
 
     const LEVEL_MINUTES = {
-      half: 30,
+      oclock: 0,
+      'five-past': 5,
+      'ten-past': 10,
       'quarter-past': 15,
+      'twenty-past': 20,
+      'twenty-five-past': 25,
+      half: 30,
+      'twenty-five-to': 35,
+      'twenty-to': 40,
       'quarter-to': 45,
-      oclock: 0
+      'ten-to': 50,
+      'five-to': 55
     };
+    const LEVEL_LABELS = Object.fromEntries(levelButtons.map(button => [button.dataset.level, button.firstChild.textContent]));
 
     const WIN_LINES = [
       [0,1,2],[3,4,5],[6,7,8],
@@ -524,9 +553,10 @@ html, body{ position: relative; }
       }
       if (count > pool.length) throw new RangeError('Not enough unique times for this level');
 
+      const representedLevels = selectedLevels.includes('all') ? [] : shuffle(selectedLevels.slice()).slice(0, count);
       const chosen = selectedLevels.includes('all')
         ? []
-        : selectedLevels.map(level => {
+        : representedLevels.map(level => {
             const matching = pool.filter(time => time.m === LEVEL_MINUTES[level]);
             return shuffle(matching)[0];
           });
@@ -538,6 +568,11 @@ html, body{ position: relative; }
       levelButtons.forEach(button => {
         button.setAttribute('aria-pressed', String(selectedLevels.includes(button.dataset.level)));
       });
+      levelSummary.textContent = selectedLevels.includes('all')
+        ? 'All times'
+        : selectedLevels.length <= 3
+          ? selectedLevels.map(level => LEVEL_LABELS[level]).join(' · ')
+          : `${selectedLevels.length} levels mixed`;
     }
 
     function pad2(n){ return String(n).padStart(2, '0'); }

@@ -58,7 +58,6 @@
 
     .app{
       width: min(980px, 100%);
-      max-height: calc(100vh - 24px);
       background: linear-gradient(180deg, rgba(12,14,24,.92), rgba(8,10,18,.92));
       border: 1px solid rgba(255,255,255,.12);
       border-radius: 22px;
@@ -69,6 +68,7 @@
     header{
       padding:14px 16px;
       display:flex;
+      flex-wrap:wrap;
       align-items:center;
       justify-content:space-between;
       gap:12px;
@@ -83,7 +83,7 @@
       display:flex;
       align-items:center;
       gap:12px;
-      min-width: 240px;
+      min-width: 0;
     }
 
     .badge{
@@ -150,7 +150,7 @@
       flex-wrap:wrap;
       align-items:center;
       justify-content:flex-end;
-      min-width: 250px;
+      min-width: 0;
     }
 
     .pill{
@@ -216,6 +216,61 @@
       background: linear-gradient(180deg, rgba(96,165,250,.22), rgba(0,0,0,.14));
     }
 
+    .level-picker{
+      padding:14px 16px 16px;
+      border-bottom:1px solid rgba(255,255,255,.10);
+      background:linear-gradient(90deg, rgba(24,74,56,.22), rgba(16,31,58,.25));
+    }
+    .level-heading{
+      display:flex;
+      align-items:baseline;
+      justify-content:space-between;
+      flex-wrap:wrap;
+      gap:4px 12px;
+      margin-bottom:10px;
+    }
+    .level-heading h2{
+      margin:0;
+      font-family:"Cinzel", serif;
+      font-size:14px;
+      letter-spacing:.4px;
+    }
+    .level-heading p{
+      margin:0;
+      color:var(--muted);
+      font-size:13px;
+    }
+    .level-options{
+      display:flex;
+      flex-wrap:wrap;
+      gap:8px;
+    }
+    .level-option{
+      flex:1 1 145px;
+      min-height:54px;
+      padding:8px 12px;
+      border-radius:12px;
+      text-align:left;
+      font-family:inherit;
+      font-size:15px;
+      line-height:1.15;
+    }
+    .level-option small{
+      display:block;
+      margin-top:4px;
+      color:var(--muted);
+      font-size:12px;
+    }
+    .level-option[aria-pressed="true"]{
+      border-color:var(--huffB);
+      background:linear-gradient(180deg, rgba(255,214,102,.24), rgba(255,214,102,.08));
+      box-shadow:inset 0 0 0 1px rgba(255,214,102,.18), 0 10px 22px rgba(0,0,0,.22);
+    }
+    button:focus-visible{
+      outline:3px solid #ffda77;
+      outline-offset:3px;
+    }
+
     main{
       padding:16px;
       display:flex;
@@ -230,12 +285,15 @@
       border-radius: var(--radius);
       padding:14px;
       box-shadow: 0 10px 24px rgba(0,0,0,.35);
+      min-width:0;
+      max-width:100%;
     }
 
     .grid{
       /* auto-fit square in viewport */
-      width: min(82vmin, 680px);
-      height: min(82vmin, 680px);
+      width: min(82vmin, max(260px, calc(100svh - 300px)), 620px);
+      max-width:100%;
+      aspect-ratio:1;
       display:grid;
       grid-template-columns: repeat(3, 1fr);
       gap:10px;
@@ -260,6 +318,15 @@
     .cell:hover{transform: translateY(-1px); border-color: rgba(255,255,255,.22);}
     .cell:active{transform: translateY(0px) scale(.995);}
     .cell[disabled]{cursor:not-allowed; opacity:.78;}
+
+    @media (max-width: 560px){
+      .level-option{flex-basis:calc(50% - 8px);}
+      .level-option[data-level="all"]{flex-basis:100%;}
+      main{padding:10px;}
+      .boardCard{padding:8px;}
+      .grid{gap:6px;}
+      .cell{padding:6px; border-radius:12px;}
+    }
 
     /* Clock size auto */
    .clock{
@@ -389,6 +456,20 @@ html, body{ position: relative; }
       </div>
     </header>
 
+    <section class="level-picker" aria-labelledby="level-heading">
+      <div class="level-heading">
+        <h2 id="level-heading">Choose time levels</h2>
+        <p>Choose one or mix several. Changing levels starts a new game.</p>
+      </div>
+      <div class="level-options" role="group" aria-label="Time levels">
+        <button class="level-option" type="button" data-level="half" aria-pressed="false">Half past<small>:30 · half past the hour</small></button>
+        <button class="level-option" type="button" data-level="quarter-past" aria-pressed="false">Quarter past<small>:15 · quarter past the hour</small></button>
+        <button class="level-option" type="button" data-level="quarter-to" aria-pressed="false">Quarter to<small>:45 · quarter to the next hour</small></button>
+        <button class="level-option" type="button" data-level="oclock" aria-pressed="false">O’clock<small>:00 · on the hour</small></button>
+        <button class="level-option" type="button" data-level="all" aria-pressed="true">All times<small>Original five-minute mix</small></button>
+      </div>
+    </section>
+
     <main>
       <section class="boardCard">
         <div id="grid" class="grid" aria-label="3×3 board"></div>
@@ -403,6 +484,14 @@ html, body{ position: relative; }
 
     const newRoundBtn = document.getElementById('newRoundBtn');
     const resetBtn = document.getElementById('resetBtn');
+    const levelButtons = [...document.querySelectorAll('[data-level]')];
+
+    const LEVEL_MINUTES = {
+      half: 30,
+      'quarter-past': 15,
+      'quarter-to': 45,
+      oclock: 0
+    };
 
     const WIN_LINES = [
       [0,1,2],[3,4,5],[6,7,8],
@@ -414,19 +503,41 @@ html, body{ position: relative; }
     let times = []; // [{h, m}] length 9
     let currentPlayer = 'X';
     let gameOver = false;
+    let selectedLevels = ['all'];
+
+    function shuffle(items){
+      for (let i = items.length - 1; i > 0; i--){
+        const j = Math.floor(Math.random() * (i + 1));
+        [items[i], items[j]] = [items[j], items[i]];
+      }
+      return items;
+    }
 
     function pickRandomUniqueTimes(count){
       const pool = [];
       for (let h = 1; h <= 12; h++){
         for (let m = 0; m < 60; m += 5){
-          pool.push({h, m});
+          if (selectedLevels.includes('all') || selectedLevels.some(level => LEVEL_MINUTES[level] === m)){
+            pool.push({h, m});
+          }
         }
       }
-      for (let i = pool.length - 1; i > 0; i--){
-        const j = Math.floor(Math.random() * (i + 1));
-        [pool[i], pool[j]] = [pool[j], pool[i]];
-      }
-      return pool.slice(0, count);
+      if (count > pool.length) throw new RangeError('Not enough unique times for this level');
+
+      const chosen = selectedLevels.includes('all')
+        ? []
+        : selectedLevels.map(level => {
+            const matching = pool.filter(time => time.m === LEVEL_MINUTES[level]);
+            return shuffle(matching)[0];
+          });
+      const remaining = pool.filter(time => !chosen.some(picked => picked.h === time.h && picked.m === time.m));
+      return shuffle(chosen.concat(shuffle(remaining).slice(0, count - chosen.length)));
+    }
+
+    function renderLevelSelection(){
+      levelButtons.forEach(button => {
+        button.setAttribute('aria-pressed', String(selectedLevels.includes(button.dataset.level)));
+      });
     }
 
     function pad2(n){ return String(n).padStart(2, '0'); }
@@ -616,8 +727,24 @@ cell.innerHTML = `
 
     newRoundBtn.addEventListener('click', () => startNewRound(true));
     resetBtn.addEventListener('click', () => startNewRound(false));
+    levelButtons.forEach(button => button.addEventListener('click', () => {
+      const level = button.dataset.level;
+      if (level === 'all'){
+        selectedLevels = ['all'];
+      } else if (selectedLevels.includes('all')){
+        selectedLevels = [level];
+      } else if (selectedLevels.includes(level)){
+        selectedLevels = selectedLevels.filter(selected => selected !== level);
+        if (!selectedLevels.length) selectedLevels = ['all'];
+      } else {
+        selectedLevels.push(level);
+      }
+      renderLevelSelection();
+      startNewRound(false);
+    }));
 
     // Init
+    renderLevelSelection();
     times = pickRandomUniqueTimes(9);
     randomFirstPlayer();
     setResult('', null);
